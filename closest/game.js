@@ -34,12 +34,15 @@ const points = () => ({
   first: envNum("CLOSEST_FIRST", 50),
   final: envNum("CLOSEST_FINAL", 100),
   holdX: envNum("CLOSEST_HOLD_X", 2),
-  move: envNum("CLOSEST_MOVE", 30),
+  allinMiss: envNum("CLOSEST_ALLIN_MISS", 50), // Ва-банк без очков за вопрос — минус
 });
 
-const CARDS = ["allin", "bluff", "peek", "freeze", "insure", "last"];
-const RANDOM_CARDS = ["bluff", "peek", "freeze", "insure", "last"]; // Ва-банк есть у всех (§3.1)
-const CARD_PHASE = { allin: "guess", bluff: "guess", peek: "scale", freeze: "scale", insure: "scale", last: "scale" };
+// 05.12 владелец: очки проще (без ±30 за пересмотр, ничьи не делятся), карт больше. «Страховка» ушла вместе с −30;
+// новые: «Второй леденец» (два числа, считается лучшее), «Прилипала» (половина очков выбранного), «Зеркало» (Заморозка отскакивает)
+const CARDS = ["allin", "bluff", "twin", "peek", "freeze", "mirror", "last"];
+const RANDOM_CARDS = ["bluff", "twin", "peek", "freeze", "mirror", "last"]; // Ва-банк есть у всех (§3.1)
+const CARD_PHASE = { allin: "guess", bluff: "guess", twin: "guess", peek: "scale", freeze: "scale", mirror: "scale", last: "scale" };
+const DEAL_RANDOM = 2; // кроме Ва-банка — две разные случайные
 const PUBLIC_CARDS = ["freeze", "last"]; // их розыгрыш видят все сразу
 
 const MAX_PLAYERS = 8;
@@ -108,18 +111,18 @@ function distance(x, q) {
   return Math.abs(x - q.answer) / span;
 }
 
-// делёж очков между равными (§3): поровну, вверх до 10
-const share = (pts, k) => Math.ceil(pts / k / 10) * 10;
+const round10 = (v) => Math.round(v / 10) * 10;
 
 /*
  * Подсчёт вопроса (§3, §3.1). Вход — что подано: first[id], final[id] (оба могут отсутствовать), cards[id] (сыгранная карта).
  * Выход — по игроку: строки очков и итог, плюс победители. Чистая функция: её же гоняет стенд.
  */
-function scoreQuestion({ q, ids, first, final, cards = {}, mult = 1, only = null, P = points() }) {
+function scoreQuestion({ q, ids, first, final, cards = {}, twin = {}, mult = 1, only = null, P = points() }) {
   const d0 = {}, d1 = {};
+  const dd = (v, id) => Math.min(distance(v, q), twin[id] != null ? distance(twin[id], q) : Infinity); // «Второй леденец»: лучшее из двух
   for (const id of ids) {
-    if (first[id] != null) d0[id] = distance(first[id], q);
-    if (final[id] != null) d1[id] = distance(final[id], q);
+    if (first[id] != null) d0[id] = dd(first[id], id);
+    if (final[id] != null) d1[id] = dd(final[id], id);
   }
   const winners = (d) => {
     const ks = Object.keys(d);
@@ -130,28 +133,22 @@ function scoreQuestion({ q, ids, first, final, cards = {}, mult = 1, only = null
   const firstWin = winners(d0);
   const finalWin = winners(d1);
   const rows = {};
+  // очки (§3, упрощено 05.12): ближе всех сначала +50, ближе всех в итоге +100, не передумывал — ×2 (+200).
+  // Ничьи не делятся: все ближайшие получают полностью. За сам пересмотр ни плюса, ни минуса.
   for (const id of ids) {
     if (first[id] == null && final[id] == null) continue;
     const changed = first[id] != null && final[id] != null && final[id] !== first[id];
     const held = first[id] != null && !changed;
-    const row = { first: 0, final: 0, held: false, move: 0, insured: false, allin: false, total: 0, changed };
-    if (firstWin.includes(id)) row.first = share(P.first, firstWin.length);
-    if (finalWin.includes(id)) {
-      row.held = held;
-      row.final = share(P.final * (held ? P.holdX : 1), finalWin.length);
-    }
-    if (changed) {
-      if (d1[id] < d0[id] - EPS) row.move = P.move;
-      else if (d1[id] > d0[id] + EPS) {
-        if (cards[id] === "insure") row.insured = true;
-        else row.move = -P.move;
-      }
-    }
-    let total = row.first + row.final + row.move;
-    if (cards[id] === "allin") { row.allin = true; total *= 2; }
+    const row = { first: 0, final: 0, held: false, allin: false, twin: twin[id] != null, total: 0, changed };
+    if (firstWin.includes(id)) row.first = P.first;
+    if (finalWin.includes(id)) { row.held = held; row.final = P.final * (held ? P.holdX : 1); }
+    rows[id] = row;
+  }
+  for (const [id, row] of Object.entries(rows)) {
+    let total = row.first + row.final;
+    if (cards[id] === "allin") { row.allin = true; total = total > 0 ? total * 2 : -P.allinMiss; }
     row.total = total * mult;
     if (only && !only.includes(id)) row.total = 0;
-    rows[id] = row;
   }
   return { rows, firstWin, finalWin, d0, d1 };
 }
@@ -195,10 +192,12 @@ class Game {
   present() { return this.s.players.filter((p) => !p.left); }
   onlineCount() { return this.present().filter((p) => p.online).length; }
   total() { return this.s.settings.short ? TOTAL.short : TOTAL.full; }
-  freshStats() { return { firstWins: 0, finalWins: 0, holds: 0, moveNet: 0, cardsUsed: 0 }; }
+  freshStats() { return { firstWins: 0, finalWins: 0, holds: 0, cardsUsed: 0 }; }
 
   dealCards() {
-    return ["allin", RANDOM_CARDS[this.rnd(RANDOM_CARDS.length)]];
+    const pool = RANDOM_CARDS.slice(), out = ["allin"];
+    for (let i = 0; i < DEAL_RANDOM && pool.length; i++) out.push(pool.splice(this.rnd(pool.length), 1)[0]);
+    return out;
   }
 
   findLeft(name) {
@@ -363,6 +362,8 @@ class Game {
       first: {}, // id → первая догадка
       ready1: {},
       bluff: {}, // id → число, которое показывается вместо настоящего
+      twin: {}, // id → второе число («Второй леденец»)
+      mirror: {}, // id → сыграл «Зеркало»
       played: {}, // id → карта, сыгранная в этом вопросе
       frozen: {}, // id замороженного → id того, кто заморозил
       peek: {},
@@ -464,7 +465,7 @@ class Game {
     const ev = [];
     if (s.phase === "scale") {
       if (now < s.phaseStart + T.view) return { ok: false, reason: "too_early" };
-      if (r.ready2[id] && card !== "peek") return { ok: false, reason: "confirmed" };
+      if (r.ready2[id] && !["peek", "mirror"].includes(card)) return { ok: false, reason: "confirmed" };
     }
     switch (card) {
       case "bluff": {
@@ -473,15 +474,29 @@ class Game {
         r.bluff[id] = v;
         break;
       }
+      case "twin": {
+        const v = cleanNumber(arg, r.q);
+        if (v == null) return { ok: false, reason: "bad_number" };
+        r.twin[id] = v;
+        break;
+      }
       case "freeze": {
         const t = this.player(arg);
         if (!t || t.left || t.id === id || !this.voters().includes(t)) return { ok: false, reason: "bad_target" };
         if (r.frozen[t.id]) return { ok: false, reason: "already_frozen" };
-        r.frozen[t.id] = id;
-        delete r.revised[t.id]; // уже передумал — новое число отменяется (§3.1)
-        r.ready2[t.id] = true;
-        if (r.lastWord === t.id) r.lastWord = null; // Заморозка бьёт Последнее слово; карта у него не возвращается
-        ev.push({ type: "freeze", by: id, target: t.id });
+        // «Зеркало» у цели: заморозка отскакивает в того, кто её сыграл
+        const target = r.mirror[t.id] && !r.frozen[id] ? this.player(id) : t;
+        r.frozen[target.id] = target.id === id ? t.id : id;
+        delete r.revised[target.id]; // уже передумал — новое число отменяется (§3.1)
+        r.ready2[target.id] = true;
+        if (r.lastWord === target.id) r.lastWord = null; // Заморозка бьёт Последнее слово; карта у него не возвращается
+        if (target.id === id) ev.push({ type: "mirror", by: t.id, target: id });
+        else ev.push({ type: "freeze", by: id, target: t.id });
+        break;
+      }
+      case "mirror": {
+        if (r.frozen[id]) return { ok: false, reason: "frozen" };
+        r.mirror[id] = true;
         break;
       }
       case "last": {
@@ -493,7 +508,7 @@ class Game {
         break;
       }
       case "peek": r.peek[id] = true; break;
-      default: break; // allin, insure — только отметка
+      default: break; // allin — только отметка
     }
     r.played[id] = card;
     p.cards.splice(p.cards.indexOf(card), 1);
@@ -560,7 +575,7 @@ class Game {
       const f = r.revised[id] != null ? r.revised[id] : r.first[id];
       if (f != null) r.final[id] = f;
     }
-    const sc = scoreQuestion({ q: r.q, ids, first: r.first, final: r.final, cards: r.played, mult: this.mult(), only: r.only });
+    const sc = scoreQuestion({ q: r.q, ids, first: r.first, final: r.final, cards: r.played, twin: r.twin, mult: this.mult(), only: r.only });
     const rand = mulberry32(r.seed + 7);
     const order = shuffled(Object.keys(sc.rows), rand);
     for (const [id, row] of Object.entries(sc.rows)) {
@@ -571,7 +586,6 @@ class Game {
         if (row.first) p.stats.firstWins++;
         if (row.final) p.stats.finalWins++;
         if (row.final && row.held) p.stats.holds++;
-        p.stats.moveNet += row.move;
       }
     }
     r.result = {
@@ -712,12 +726,20 @@ class Game {
   flags(view, withNames) {
     const r = this.s.round;
     const ids = shuffled(Object.keys(r.first), mulberry32(r.seed));
-    return ids.map((id, i) => {
+    const out = ids.map((id, i) => {
       const f = { k: i, v: r.bluff[id] != null ? r.bluff[id] : r.first[id] };
       if (id === view) { f.mine = true; f.v = r.first[id]; if (r.bluff[id] != null) f.shown = r.bluff[id]; }
       if (withNames) f.pid = id;
       return f;
     });
+    // «Второй леденец» стоит на шкале как ещё одно число (чей — так же не видно)
+    ids.filter((id) => r.twin[id] != null).forEach((id, j) => {
+      const f = { k: ids.length + j, v: r.twin[id] };
+      if (id === view) { f.mine = true; f.twin = true; }
+      if (withNames) f.pid = id;
+      out.push(f);
+    });
+    return out;
   }
 
   // для «Последнего слова»: итоговые числа остальных, без имён. Державшийся блефующий показан ложным числом,
@@ -767,6 +789,7 @@ class Game {
           pid: id,
           first: r.first[id] ?? null,
           bluff: r.bluff[id] ?? null,
+          twin: r.twin[id] ?? null,
           final: r.final[id] ?? null,
           card: r.played[id] || null,
           frozen: !!r.frozen[id],
@@ -782,6 +805,8 @@ class Game {
         inRound: !!r && this.voters().includes(me),
         first: live ? r.first[me.id] ?? null : null,
         bluff: live ? r.bluff[me.id] ?? null : null,
+        twin: live ? r.twin[me.id] ?? null : null,
+        mirror: live ? !!r.mirror[me.id] : false,
         ready1: live ? !!r.ready1[me.id] : false,
         ready2: live ? !!r.ready2[me.id] : false,
         revised: live ? r.revised[me.id] ?? null : null,

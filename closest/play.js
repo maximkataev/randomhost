@@ -8,7 +8,7 @@
  *   node play.js <base> <code> <name> guess <число>    — первая догадка (окончательно)
  *   node play.js <base> <code> <name> keep             — «Оставить» в пересмотре / в Последнем слове
  *   node play.js <base> <code> <name> revise <число>   — «Передумать» на новое число
- *   node play.js <base> <code> <name> card <карта> [арг] — allin | bluff <число> | peek | freeze <имя> | insure | last
+ *   node play.js <base> <code> <name> card <карта> [арг] — allin | bluff <число> | twin <число> | peek | freeze <имя> | mirror | last
  *   node play.js <base> <code> <name> leave            — выйти из комнаты по-честному
  *   node play.js <base> <code> <name> raw '<json>'     — отправить любое сообщение (проверка устойчивости)
  *   node play.js <base> <code> host <hostToken> start|end|lobby|short on|off|lang ru|en|el|kick <имя>
@@ -87,7 +87,7 @@ function describe(s) {
     if (!my.inRound && inGame) out.push("Ты не участвуешь в этом вопросе (вошёл позже или решающий не твой).");
   }
   if (s.phase === "guess" && r && my) {
-    out.push(my.ready1 ? `Твоя догадка: ${fmt(my.first)}${my.bluff != null ? ` (на шкале покажут блеф ${fmt(my.bluff)})` : ""}. Ждём остальных.` : "ЗАДАЧА: напиши число → guess <число>. Можно сыграть allin или bluff <число>.");
+    out.push(my.ready1 ? `Твоя догадка: ${fmt(my.first)}${my.bluff != null ? ` (на шкале покажут блеф ${fmt(my.bluff)})` : ""}. Ждём остальных.` : "ЗАДАЧА: напиши число → guess <число>. Можно сыграть allin, bluff <число> или twin <число>.");
   }
   if ((s.phase === "guess" || s.phase === "scale") && r) out.push(`Решили: ${(r.ready || []).map(P).join(", ") || "никто"} (${(r.ready || []).length}/${(r.voters || []).length})`);
   if ((s.phase === "scale" || s.phase === "last") && r) {
@@ -98,7 +98,7 @@ function describe(s) {
       const early = r.viewUntil && s.serverNow < r.viewUntil;
       if (my.frozen) out.push("ТЕБЯ ЗАМОРОЗИЛИ: передумать нельзя.");
       else if (my.ready2) out.push(`Ты решил${my.revised != null ? `: передумал на ${fmt(my.revised)}` : ": оставить"}. Ждём остальных.`);
-      else out.push(`${early ? "Первые секунды — только смотреть. " : ""}ЗАДАЧА: держаться своего (keep) или передумать (revise <число>). Карты здесь: peek, freeze <имя>, insure, last.`);
+      else out.push(`${early ? "Первые секунды — только смотреть. " : ""}ЗАДАЧА: держаться своего (keep) или передумать (revise <число>). Карты здесь: peek, freeze <имя>, mirror, last.`);
     }
   }
   if (s.phase === "last" && my) {
@@ -156,7 +156,7 @@ function describe(s) {
   if (cmd === "revise") await act({ type: "revise", value: rest.join(" ") });
   if (cmd === "card") {
     const [card, ...arg] = rest;
-    const a = card === "freeze" ? idByName(arg.join(" ")) : card === "bluff" ? arg.join(" ") : undefined;
+    const a = card === "freeze" ? idByName(arg.join(" ")) : card === "bluff" || card === "twin" ? arg.join(" ") : undefined;
     await act({ type: "card", card, arg: a });
   }
   if (cmd === "leave") { await act({ type: "leave" }); try { fs.unlinkSync(tokFile); } catch {} }

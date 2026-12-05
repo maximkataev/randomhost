@@ -46,7 +46,7 @@ test("числа: запятая, пробелы, мусор, ноль на ло
   assert.equal(cleanNumber(-5, LIN), -5);
 });
 
-test("очки: пример из спеки (Петя держался, Оля и Дима ближе, Аня дальше)", () => {
+test("очки (05.12): ближе всех сначала +50, в итоге +100, держался ×2; за пересмотр ни плюса, ни минуса", () => {
   const ids = ["petya", "olya", "dima", "anya"];
   const first = { petya: 300, olya: 500, dima: 150, anya: 400 };
   const final = { petya: 300, olya: 380, dima: 250, anya: 600 };
@@ -55,43 +55,40 @@ test("очки: пример из спеки (Петя держался, Оля 
   assert.equal(rows.petya.final, 200);
   assert.ok(rows.petya.held);
   assert.equal(rows.petya.total, 250);
-  assert.equal(rows.olya.total, 30);
-  assert.equal(rows.dima.total, 30);
-  assert.equal(rows.anya.total, -30);
+  assert.equal(rows.olya.total, 0);
+  assert.equal(rows.anya.total, 0);
 });
 
-test("очки: передумал и стал ближе всех — +30 +100 без удвоения", () => {
+test("передумал и стал ближе всех — +100 без удвоения", () => {
   const { rows } = scoreQuestion({ q: LIN, ids: ["a", "b"], first: { a: 600, b: 100 }, final: { a: 320, b: 100 } });
   assert.equal(rows.a.final, 100);
-  assert.equal(rows.a.move, 30);
-  assert.equal(rows.a.total, 130);
+  assert.equal(rows.a.total, 100);
   assert.equal(rows.b.first, 50, "сначала ближе был b");
 });
 
-test("ничьи делятся поровну вверх до 10; одинаковое число — тоже ничья", () => {
-  const { rows } = scoreQuestion({ q: LIN, ids: ["a", "b", "c"], first: { a: 300, b: 300, c: 330 }, final: { a: 340, b: 340, c: 330 } });
-  assert.equal(rows.c.final, 200, "c держался и ближе всех");
+test("ничьи не делятся: все ближайшие получают полностью", () => {
   const r2 = scoreQuestion({ q: LIN, ids: ["a", "b", "c"], first: { a: 300, b: 300, c: 900 }, final: { a: 300, b: 300, c: 900 } }).rows;
-  assert.equal(r2.a.first, 30, "50/2 = 25 → 30");
-  assert.equal(r2.a.final, 100, "200/2");
-  const r3 = scoreQuestion({ q: LIN, ids: ["a", "b", "c"], first: { a: 300, b: 300, c: 300 }, final: { a: 300, b: 300, c: 300 } }).rows;
-  assert.equal(r3.a.final, 70, "200/3 = 66.7 → 70");
+  assert.equal(r2.a.first, 50);
+  assert.equal(r2.b.final, 200);
 });
 
-test("пропуски: только второе число — без удвоения и без ±30; ничего — нет строки", () => {
+test("пропуски: только второе число — без удвоения; ничего — нет строки", () => {
   const { rows } = scoreQuestion({ q: LIN, ids: ["a", "b", "c"], first: { b: 900 }, final: { a: 330, b: 900 } });
   assert.equal(rows.a.final, 100);
-  assert.equal(rows.a.move, 0);
   assert.equal(rows.a.held, false);
   assert.equal(rows.c, undefined);
 });
 
-test("Ва-банк ×2 и в минус, Страховка снимает −30, вместе — 0", () => {
+test("Ва-банк: ×2, а без очков за вопрос — −50", () => {
   const q = { q: LIN, ids: ["a", "b"], first: { a: 330, b: 500 }, final: { a: 330, b: 700 } };
   assert.equal(scoreQuestion({ ...q, cards: { a: "allin" } }).rows.a.total, 500);
-  assert.equal(scoreQuestion({ ...q, cards: { b: "allin" } }).rows.b.total, -60);
-  assert.equal(scoreQuestion({ ...q, cards: { b: "insure" } }).rows.b.total, 0);
-  assert.ok(scoreQuestion({ ...q, cards: { b: "insure" } }).rows.b.insured);
+  assert.equal(scoreQuestion({ ...q, cards: { b: "allin" } }).rows.b.total, -50);
+});
+
+test("Второй леденец: считается лучшее из двух чисел", () => {
+  const q = { q: LIN, ids: ["a", "b", "c"], first: { a: 900, b: 500, c: 100 }, final: { a: 900, b: 500, c: 100 } };
+  const r = scoreQuestion({ ...q, twin: { a: 335 } }).rows;
+  assert.equal(r.a.total, 250, "второе число ближе всех, первое не менял — держался");
 });
 
 test("финал ×2 на всё; в решающем очки только у лидеров", () => {
@@ -112,7 +109,7 @@ test("ход вопроса: догадка → шкала (4 с только с
   g.revise(ids[3], 600, open);
   assert.equal(g.s.phase, "reveal", "все решили — досрочно");
   const pts = Object.fromEntries(g.present().map((p) => [p.id, p.score]));
-  assert.deepEqual(pts, { p0: 250, p1: 30, p2: 30, p3: -30 });
+  assert.deepEqual(pts, { p0: 250, p1: 0, p2: 0, p3: 0 });
   g.tick(g.s.phaseEnd);
   assert.equal(g.s.phase, "scores");
   g.tick(g.s.phaseEnd);
@@ -267,16 +264,37 @@ test("Последнее слово: игрок пропал — фаза зак
 
 test("карты: одна за вопрос, фазы, Ва-банк недоступен в финале", () => {
   const { g, ids } = started();
-  withCard(g, ids[0], "insure");
-  assert.equal(g.play(ids[0], "insure", null, 1000).reason, "wrong_phase");
+  withCard(g, ids[0], "mirror");
+  assert.equal(g.play(ids[0], "mirror", null, 1000).reason, "wrong_phase");
   assert.ok(g.play(ids[0], "allin", null, 1000).ok);
   const open = toScale(g, ids, [300, 500, 150, 400]);
-  assert.equal(g.play(ids[0], "insure", null, open).reason, "one_per_question");
+  assert.equal(g.play(ids[0], "mirror", null, open).reason, "one_per_question");
   g.s.round.kind = "final";
   withCard(g, ids[1], "bluff");
   // в финале Ва-банк отклоняется даже в своей фазе
   g.s.phase = "guess";
   assert.equal(g.play(ids[1], "allin", null, open).reason, "no_allin_here");
+});
+
+test("Зеркало: Заморозка отскакивает в того, кто её сыграл", () => {
+  const { g, ids } = started();
+  withCard(g, ids[0], "mirror");
+  withCard(g, ids[1], "freeze");
+  const open = toScale(g, ids, [300, 500, 150, 400]);
+  assert.ok(g.play(ids[0], "mirror", null, open).ok);
+  const res = g.play(ids[1], "freeze", ids[0], open);
+  assert.ok(res.ok);
+  assert.equal(g.s.round.frozen[ids[1]], ids[0], "заморожен тот, кто морозил");
+  assert.equal(g.s.round.frozen[ids[0]], undefined);
+  assert.ok(res.events.some((e) => e.type === "mirror"));
+});
+
+test("раздача: Ва-банк и две разные случайные карты", () => {
+  const { g, ids } = started();
+  const c = g.player(ids[0]).cards;
+  assert.equal(c[0], "allin");
+  assert.equal(c.length, 3);
+  assert.notEqual(c[1], c[2]);
 });
 
 test("партия: 7 вопросов, последний — финал ×2, ничья лидеров → решающий только между ними", () => {
@@ -318,7 +336,7 @@ test("два вопроса подряд без чисел — партия ос
 test("вошедший посреди партии: без очков, карты — если осталось ≥ 3 вопросов", () => {
   const { g } = started();
   const r = g.addPlayer({ id: "late", name: "Поздний", now: 5000 });
-  assert.equal(r.player.cards.length, 2);
+  assert.equal(r.player.cards.length, 3);
   assert.equal(g.guess("late", 1, 5000).reason, "late", "в текущем вопросе не играет");
   g.s.n = 8;
   assert.equal(g.addPlayer({ id: "late2", name: "Совсем", now: 6000 }).player.cards.length, 0);

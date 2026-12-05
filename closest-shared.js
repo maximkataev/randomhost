@@ -799,6 +799,7 @@ const CS = (function () {
         for (const b of blocks) { let off = 0; for (const it of b.its) { it.lx = b.start + off - it.x; off += it.lw + gap; } }
         return !row.length || row.reduce((s, it) => s + it.lw + gap, -gap) <= hi - lo;
       };
+      const fits = (n) => this.bladeTop - this.headH - this.labH - this.lg - 2 - this.tagR - (n >= 2 ? this.lg + this.labH + 6 : this.base) >= Math.max(0, n - 2) * (this.labH + (this.o.compact ? 3 : 5));
       const layout = () => {
         items = this.buildPins(groups, q);
         const its = items;
@@ -809,12 +810,14 @@ const CS = (function () {
         for (; n <= 4; n++) {
           const rows = Array.from({ length: n }, () => []);
           byX.forEach((it, i) => { it.lrow = (((i - mi) % n) + n) % n; rows[it.lrow].push(it); });
-          if (rows.map(spread).every(Boolean) || n === 4) break;
+          const ok = rows.map(spread).every(Boolean);
+          // доска: ярлык, уехавший от своего леденца дальше ~2 своих ширин, — лучше во второй ряд, чем далеко вбок
+          const far = !this.o.compact && n < 3 && items.some((it) => Math.abs(it.lx + it.lw / 2) > 2 * it.lw + 24) && fits(n + 1);
+          if ((ok && !far) || n === 4) break;
         }
         for (const it of items) { it.floor = 0; it.el.classList.remove("nolab"); }
         return n;
       };
-      const fits = (n) => this.bladeTop - this.headH - this.labH - this.lg - 2 - this.tagR - (n >= 2 ? this.lg + this.labH + 6 : this.base) >= Math.max(0, n - 2) * (this.labH + (this.o.compact ? 3 : 5));
       let nrow = layout();
       // рядов не хватает высоты (iPhone SE, «Передумать») — леденцы и ярлыки мельче, до конца вопроса
       if (!fits(nrow) && !this.dense) { this.dense = true; this.root.classList.add("tp-dense"); this.measure(); nrow = layout(); }
