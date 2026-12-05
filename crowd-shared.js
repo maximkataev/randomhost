@@ -188,7 +188,7 @@ const BM_WS_HANDSHAKE_MS = 5000;
 const BM_POLL_FETCH_MS = 28000;
 const BM_PROBE_MS = 3000;
 
-function wvOpenTransport({ code, onMessage, onClose, onOpen, onSendFail, onGone, onQuiet }) {
+function wvOpenTransport({ code, onMessage, onHeard, onClose, onOpen, onSendFail, onGone, onQuiet }) {
   const proto = location.protocol === "https:" ? "wss" : "ws";
   let closed = false, opened = false, sid = null, ws = null, polling = false, pollAbort = null;
   let lastSeen = 0, beat = null, notified = false, probeTimer = null;
@@ -213,6 +213,8 @@ function wvOpenTransport({ code, onMessage, onClose, onOpen, onSendFail, onGone,
     // сервер выключил каркас (MP_OFF=1): возвращаемся к прежнему циклу пингов
     if (m && m.type === "hello" && window.MP && MP.applyHello && !MP.applyHello(m) && mpConn) { startBeat(); }
     if (mpConn) mpConn.seen(lastSeen);
+    // любой ответ сервера, и pong тоже, — признак живого сокета: удержанные «в тишине» действия должны уйти сразу
+    if (onHeard) onHeard();
     if (m && m.type === "pong") { if (typeof m.c === "number") wvClockSample(m.t, m.c); return; }
     if (m && (m.type === "state" || m.type === "hello") && m.state) {
       wvStateSample(m.state.serverNow);
@@ -408,7 +410,8 @@ function wvConnect({ code, onMessage, onOpen, onGone, onState, onSendFail, onQui
     if (onState) onState("connecting");
     holder.api = wvOpenTransport({
       code,
-      onMessage: (m) => { heard(); onMessage(m); },
+      onHeard: heard,
+      onMessage,
       onQuiet,
       // отправка не удалась после повторов (long-polling): не теряем, а ставим в очередь до входа по токену
       onSendFail: (m) => { if (stopped || !m || m.type === "join" || m.type === "host") return; enqueue(m); if (onSendFail) onSendFail(m); },
