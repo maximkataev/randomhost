@@ -1006,6 +1006,9 @@ const CS = (function () {
       const html = `<span>${escapeHtml(big)}</span>${sub ? `<small>${escapeHtml(sub)}</small>` : ""}`;
       if (tag.innerHTML !== html) {
         tag.innerHTML = html;
+        // «млн шт.» в кружок не влезает («мл…») — оставляем множитель, единица и так есть в вопросе
+        const sm = tag.querySelector("small");
+        if (m && unit && sm && sm.scrollWidth > sm.clientWidth + 1) sm.textContent = m[2];
         // число вписывается в белый центр по реальной ширине (у этого шрифта цифры широкие: «4400» по счёту букв вылезало)
         tag.firstChild.style.fontSize = `calc(var(--ans) * ${ansFontK(big, tag).toFixed(3)})`;
       }
