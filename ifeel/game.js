@@ -17,14 +17,18 @@ const presence = require("../lib/presence");
 // Сочинение и расстановка получают надбавку ROUND_EXTRA_SEC (0…60), по умолчанию +15 с, как в quip, fibs и wave (§8)
 const EXTRA_MS = Math.round(Math.max(0, Math.min(60, Number(process.env.ROUND_EXTRA_SEC ?? 15) || 0)) * 1000);
 
+// 06.12 владелец: «увеличь раунды в три раза» — выбор, расстановка, вопросы и таблица счёта ×3;
+// сочинение карточек оставлено 90 с («время на заполнение оставь 90 секунд»). У ведущего есть «Дальше ▶» (skip).
+const SLOW = 3;
+const SKIP_MIN_MS = 800; // «Дальше» не раньше чем через столько от старта фазы (двойной тап не пролистывает две)
 const T = {
-  pick: 15000,
+  pick: 15000 * SLOW,
   write: 75000 + EXTRA_MS,
-  rank: 45000 + EXTRA_MS,
+  rank: (45000 + EXTRA_MS) * SLOW,
   tintro: 3000, // «Петя угадывает Машу»: G должен успеть понять, что сейчас его ход
-  q: [10000, 12000, 20000],
+  q: [10000, 12000, 20000].map((ms) => ms * SLOW),
   reveal: 8000,
-  scores: 6000,
+  scores: 6000 * SLOW,
   pause: 60000, // «Ждём игроков»: меньше 3 на связи
 };
 
@@ -893,6 +897,15 @@ class Game {
     s.turn = null;
     s.next = null;
     return ev.concat([{ type: "lobby" }]);
+  }
+
+  // ведущий: «Дальше ▶» — закрыть текущую фазу досрочно, как если бы вышло время
+  skip(now) {
+    const s = this.s;
+    if (!["pick", "write", "rank", "ask", "reveal", "scores"].includes(s.phase) || s.phaseEnd == null) return { ok: false, reason: "bad_phase", events: [] };
+    if (now - s.phaseStart < SKIP_MIN_MS) return { ok: false, reason: "too_early", events: [] };
+    s.phaseEnd = now;
+    return { ok: true, events: this.tick(now) };
   }
 
   abort(now) {

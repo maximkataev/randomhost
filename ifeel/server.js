@@ -773,6 +773,12 @@ function handle(room, client, msg) {
       return afterChange(room, events);
     }
     case "end": return client.host ? afterChange(room, g.abort(t)) : notHost("end");
+    case "skip": {
+      if (!client.host) return notHost("skip");
+      const r = g.skip(t);
+      if (!r.ok) return reply({ type: "rejected", action: "skip", reason: r.reason });
+      return afterChange(room, r.events);
+    }
     case "lobby": {
       if (!client.host) return notHost(msg.type);
       const events = g.toLobby(t);

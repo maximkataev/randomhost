@@ -598,12 +598,12 @@ test("ведущий вернул партию в лобби и перезапу
   assert.strictEqual(g.snapshot(now, "p0").restarted, false, "доигранная партия — не перезапуск");
 });
 
-test("таймеры фаз: выбор 15 с, вопросы 10/12/20 с, раскрытие 8 с, счёт 6 с; сочинение и расстановка с надбавкой", () => {
-  assert.strictEqual(T.pick, 15000);
-  assert.deepStrictEqual(T.q, [10000, 12000, 20000]);
+test("таймеры фаз (06.12): выбор 45 с, вопросы 30/36/60 с, раскрытие 8 с, счёт 18 с, сочинение 75 с + надбавка, расстановка (45 с + надбавка) ×3", () => {
+  assert.strictEqual(T.pick, 45000);
+  assert.deepStrictEqual(T.q, [30000, 36000, 60000]);
   assert.strictEqual(T.reveal, 8000);
-  assert.strictEqual(T.scores, 6000);
-  assert.ok(T.write >= 75000 && T.rank >= 45000);
+  assert.strictEqual(T.scores, 18000);
+  assert.ok(T.write >= 75000 && T.write < 150000 && T.rank >= 135000);
   assert.strictEqual(MIN_PLAYERS, 3);
 });
 
@@ -611,4 +611,19 @@ test("язык комнаты: нет банка языка — играет р�
   const g = Game.create({ settings: { lang: "el" }, rnd: seeded(1), content: CONTENT });
   assert.strictEqual(g.contentLang(), CONTENT.available.includes("el") ? "el" : "ru");
   assert.ok(g.cats().length > 0);
+});
+
+test("«Дальше ▶» ведущего: закрывает фазу досрочно, не раньше 0,8 с и не в лобби", () => {
+  const g = mk(4);
+  assert.strictEqual(g.skip(0).reason, "bad_phase");
+  g.start(0);
+  assert.strictEqual(g.s.phase, "pick");
+  const t0 = g.s.phaseStart;
+  assert.strictEqual(g.skip(t0 + 100).reason, "too_early");
+  const r = g.skip(t0 + 1000);
+  assert.ok(r.ok);
+  assert.strictEqual(g.s.phase, "rank", "выбор закрыт как по таймеру — все с первой категорией");
+  const t1 = g.s.phaseStart;
+  assert.ok(g.skip(t1 + 1000).ok);
+  assert.notStrictEqual(g.s.phase, "rank");
 });
