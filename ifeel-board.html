@@ -758,7 +758,10 @@ function boardHtml() {
   return `<ol class="board">${list.map((p) => `<li class="${wvRank(list, p) === 1 ? "first" : ""}"><span class="rk">${wvRank(list, p)}</span>${avHtml(p)}<span class="nm">${esc(p.name)}</span><b>${p.score}</b></li>`).join("")}</ol>`;
 }
 function drawScores() {
-  show(`${timerHtml(roundLbl())}<div class="center"><h1>${esc(tpl("scores_t", { n: state.round ? state.round.n : 1 }))}</h1>${boardHtml()}</div>`, "scores:" + state.game + ":" + (state.round ? state.round.n : 0) + wvLang());
+  // ведущему — крупная «Дальше ▶» под таблицей (06.12): таблица висит 18 с, а компания может быть готова раньше
+  const next = isHost ? `<div class="fbtn"><button class="start" id="nextbtn" type="button">${esc(T("btn_skip"))}</button></div>` : "";
+  show(`${timerHtml(roundLbl())}<div class="center"><h1>${esc(tpl("scores_t", { n: state.round ? state.round.n : 1 }))}</h1>${boardHtml()}${next}</div>`, "scores:" + state.game + ":" + (state.round ? state.round.n : 0) + wvLang() + isHost);
+  const nb = $("nextbtn"); if (nb) nb.onclick = () => { nb.disabled = true; conn.send({ type: "skip" }); };
 }
 function drawPause() {
   show(`${timerHtml(roundLbl())}<div class="center"><h1>${esc(T("pause_t"))}</h1><p class="lede">${esc(tpl("pause_s", { n: state.minPlayers }))}</p>${pgridHtml(present().map((p) => p.id), present().filter((p) => p.online).map((p) => p.id))}</div>`, "pause:" + state.phaseStart + present().map((p) => p.online ? 1 : 0).join("") + wvLang());

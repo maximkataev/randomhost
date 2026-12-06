@@ -20,6 +20,7 @@ const EXTRA_MS = Math.round(Math.max(0, Math.min(60, Number(process.env.ROUND_EX
 // 06.12 владелец: «увеличь раунды в три раза» — выбор, расстановка, вопросы и таблица счёта ×3;
 // сочинение карточек оставлено 90 с («время на заполнение оставь 90 секунд»). У ведущего есть «Дальше ▶» (skip).
 const SLOW = 3;
+const RANDOM_SET = false; // «🎲 Случайный набор» в тройке выбора (см. buildOffers)
 const SKIP_MIN_MS = 800; // «Дальше» не раньше чем через столько от старта фазы (двойной тап не пролистывает две)
 const T = {
   pick: 15000 * SLOW,
@@ -331,7 +332,9 @@ class Game {
       return null;
     };
     const scales = this.scales();
-    const withRnd = scales.length > 0 && this.pool().length >= SET_SIZE;
+    // «🎲 Случайный набор» выключен 06.12 (владелец: «это полная хуйня» — случайные вещи под шкалу не дают порядка).
+    // Код и банк остаются: пул «🎲» ещё добирает недописанные карточки во втором раунде.
+    const withRnd = RANDOM_SET && scales.length > 0 && this.pool().length >= SET_SIZE;
     const out = {};
     cast.forEach((pid, i) => {
       const ex = new Set();
@@ -440,10 +443,14 @@ class Game {
     }
     this.assignR2();
     const prompts = this.prompts();
+    // подсказки не повторяются и между партиями комнаты (06.12, «больше разнообразных вопросов»), пока банк не пройден
+    const pkey = "p:" + this.contentLang() + ":" + s.settings.mode;
+    if (prompts.filter((p) => !(s.used[pkey] || []).includes(p.id)).length < cast.length) s.used[pkey] = [];
     for (const t of cast) {
-      const fresh = prompts.filter((p) => !s.party.prompts.includes(p.id));
-      const p = this.pick(fresh.length ? fresh : prompts);
+      const fresh = prompts.filter((p) => !s.party.prompts.includes(p.id) && !(s.used[pkey] || []).includes(p.id));
+      const p = this.pick(fresh.length ? fresh : prompts.filter((x) => !s.party.prompts.includes(x.id)).length ? prompts.filter((x) => !s.party.prompts.includes(x.id)) : prompts);
       s.party.prompts.push(p.id);
+      (s.used[pkey] = s.used[pkey] || []).push(p.id);
       const name = (this.player(t) || {}).name || "?";
       s.round.writes[author[t]] = { target: t, prompt: { id: p.id, text: p.prompt.split("{name}").join(name), top: p.top, bottom: p.bottom, examples: p.examples.slice() }, cards: null };
     }

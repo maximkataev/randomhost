@@ -175,7 +175,7 @@ test("опоздавший встаёт в конец круга со второ
 
 // ---------- тройки категорий ----------
 
-test("тройки: без повторов в партии, в каждой ровно один «🎲» и хотя бы одна pref (решение владельца 18.10)", () => {
+test("тройки: без повторов в партии, только категории (без «🎲», 06.12) и хотя бы одна pref", () => {
   for (const mode of ["safe", "edgy"]) {
     for (let seed = 1; seed <= 30; seed++) {
       const N = 3 + (seed % 8);
@@ -190,16 +190,13 @@ test("тройки: без повторов в партии, в каждой р�
         assert.strictEqual(o.length, 3);
         const cats = o.filter((x) => x.kind === "cat");
         const r = o.filter((x) => x.kind === "rnd");
-        assert.strictEqual(r.length, 1, "«🎲» — ровно один на тройку");
+        assert.strictEqual(r.length, 0, "«🎲» выключен 06.12");
         rnd += r.length;
         assert.ok(cats.some((x) => prefIds.has(x.id)), "в тройке есть категория о предпочтениях");
         for (const c of cats) { assert.ok(!seenIds.has(c.id), "категория повторилась: " + c.id); seenIds.add(c.id); }
         for (const x of r) assert.ok(g.scales().some((sc) => "rnd:" + sc.id === x.id), "шкала «🎲» — из режима комнаты");
       }
-      assert.strictEqual(rnd, N, `«🎲» в ${rnd} тройках из ${N}`);
-      // шкалы «🎲» в партии не повторяются, пока их хватает
-      const sc = g.s.round.cast.map((id) => offers[id].find((x) => x.kind === "rnd").id);
-      assert.strictEqual(new Set(sc).size, Math.min(N, g.scales().length));
+      assert.strictEqual(rnd, 0);
     }
   }
 });
@@ -221,7 +218,7 @@ test("тройки: категорию, у которой ≥ 2 пункта у�
   }
 });
 
-test("набор: 5 карточек, без повторов в партии; «🎲» — 5 вещей из общего пула", () => {
+test("набор: 5 карточек, без повторов в партии", () => {
   const g = mk(6, { seed: 3 });
   g.start(0);
   const cast = g.s.round.cast;
@@ -235,10 +232,7 @@ test("набор: 5 карточек, без повторов в партии; �
     keys.push(...set.items.map((x) => cardKey(x.t)));
   }
   assert.strictEqual(new Set(keys).size, keys.length, "карточки не повторяются между наборами");
-  const pool = new Set(g.pool().map((x) => cardKey(x.t)));
-  const rs = g.s.round.sets[rndPicker];
-  assert.strictEqual(rs.kind, "rnd");
-  assert.ok(rs.items.every((x) => pool.has(cardKey(x.t))));
+  assert.strictEqual(rndPicker, undefined, "«🎲» в тройках нет (06.12)");
 });
 
 test("не выбрал категорию — берётся первая; выбор фазу закрывает досрочно", () => {
@@ -626,4 +620,17 @@ test("«Дальше ▶» ведущего: закрывает фазу дос�
   const t1 = g.s.phaseStart;
   assert.ok(g.skip(t1 + 1000).ok);
   assert.notStrictEqual(g.s.phase, "rank");
+});
+
+test("подсказки R2 не повторяются между партиями комнаты, пока банк не пройден (06.12)", () => {
+  const g = mk(6, { seed: 11 });
+  const seen = [];
+  for (let game = 0; game < 4; game++) {
+    let now = runToPhase(g, "write", game * 1e7);
+    for (const w of Object.values(g.s.round.writes)) seen.push(w.prompt.id);
+    g.abort(now); g.toLobby(now + 1);
+  }
+  const total = g.prompts().length;
+  const first = seen.slice(0, Math.min(seen.length, total - (total % 6)));
+  assert.strictEqual(new Set(first).size, first.length, "повтор подсказки до того, как банк пройден");
 });
