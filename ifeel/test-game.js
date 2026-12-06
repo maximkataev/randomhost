@@ -598,10 +598,10 @@ test("ведущий вернул партию в лобби и перезапу
   assert.strictEqual(g.snapshot(now, "p0").restarted, false, "доигранная партия — не перезапуск");
 });
 
-test("таймеры фаз (06.12): выбор 45 с, вопросы 30/36/60 с, раскрытие 8 с, счёт 18 с, сочинение 75 с + надбавка, расстановка (45 с + надбавка) ×3", () => {
+test("таймеры фаз (06.12): выбор 45 с, вопросы 30/36/60 с, раскрытие 20 с, счёт 18 с, сочинение 75 с + надбавка, расстановка (45 с + надбавка) ×3", () => {
   assert.strictEqual(T.pick, 45000);
   assert.deepStrictEqual(T.q, [30000, 36000, 60000]);
-  assert.strictEqual(T.reveal, 8000);
+  assert.strictEqual(T.reveal, 20000);
   assert.strictEqual(T.scores, 18000);
   assert.ok(T.write >= 75000 && T.write < 150000 && T.rank >= 135000);
   assert.strictEqual(MIN_PLAYERS, 3);

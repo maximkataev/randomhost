@@ -568,7 +568,7 @@ render.setVibrate((p) => vibrate(p));   // на телефоне имён над
     setPanel(`${brand()}<div class="host-card"><div class="lbl">${esc(T('res_host'))}</div><div class="nm">😅 ${esc(nm(ov.loser))}</div><div class="note">${esc(note)}</div></div>
       <div class="king-line">${ov.draw ? esc(T('res_draw')) : `${esc(String(T('res_king')).split('{names}')[0])}<b>${esc(kings || '—')}</b>`}</div>
       <div class="table">${rows}</div><div class="noms">${noms.join('')}</div>`,
-      iAmHost ? `<div class="res-btns"><button class="btn" id="again" type="button">${esc(T('again'))}</button><button class="btn ghost" id="lob" type="button">${esc(T('to_lobby'))}</button></div>`
+      iAmHost ? `<div class="res-btns"><button class="btn" id="again" type="button">${esc(T('again'))}</button><button class="btn ghost" id="lob" type="button">${esc(T('to_lobby'))}</button><a class="btn ghost homebtn" href="index.html">${esc(T('to_home'))}</a></div>`
         : `<div class="waitline">${esc(tpl('wait_again', { name: host ? host.name : '…' }))}</div>`);
     if ($('again')) $('again').onclick = () => { Sound.ensure(); send({ type: 'start' }); };
     if ($('lob')) $('lob').onclick = () => send({ type: 'lobby' });
